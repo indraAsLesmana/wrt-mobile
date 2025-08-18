@@ -606,6 +606,13 @@ class _UnifiedClientCardState extends State<_UnifiedClientCard>
                 _copyToClipboard(context, client.macAddress, 'MAC Address'),
             semanticsLabel: 'MAC Address: ${client.macAddress}',
           ),
+          detailRow(
+            'Internet Status',
+            "Online",
+            onTap: () =>
+                _blockInternetAccess(context, client.macAddress),
+            semanticsLabel: 'Internet status',
+          ),
           if (client.vendor != null && client.vendor!.isNotEmpty)
             detailRow(
               'Vendor',
@@ -662,6 +669,40 @@ class _UnifiedClientCardState extends State<_UnifiedClientCard>
         content: Text('$label copied to clipboard'),
         duration: const Duration(seconds: 2),
       ),
+    );
+  }
+
+  void _blockInternetAccess(BuildContext context, String macaddress) {
+    showDialog(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Block Internet Access?'),
+          content: Text(
+            'Are you sure you want to block internet access for this device (MAC: $macaddress)?',
+          ),
+          actions: <Widget>[
+            TextButton(
+              child: const Text('Cancel'),
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+            ),
+            TextButton(
+              child: const Text('Block'),
+              onPressed: () {
+                // Implement the logic to block internet access here
+                // For example, you might call a method on your appStateProvider
+                // ref.read(appStateProvider).blockDevice(macaddress);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Blocking internet for $macaddress')),
+                );
+                Navigator.of(dialogContext).pop();
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 }

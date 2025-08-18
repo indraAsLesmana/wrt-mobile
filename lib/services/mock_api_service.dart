@@ -755,4 +755,10 @@ class MockApiService implements IApiService {
     // For mock service, just delegate to fetchAssociatedStations
     return await fetchAssociatedStations();
   }
+
+  @override
+  Future<bool> blockInternet(String ipAddress, String sysauth, bool useHttps, {required String macAddress, BuildContext? context}) {
+    // TODO: implement blockInternet
+    throw UnimplementedError();
+  }
 }

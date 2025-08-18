@@ -22,6 +22,7 @@ abstract class IApiService {
   Future<dynamic> uciSet(String ipAddress, String sysauth, bool useHttps, {required String config, required String section, required Map<String, String> values, BuildContext? context});
   Future<dynamic> uciCommit(String ipAddress, String sysauth, bool useHttps, {required String config, BuildContext? context});
   Future<dynamic> systemExec(String ipAddress, String sysauth, bool useHttps, {required String command, BuildContext? context});
+  Future<bool> blockInternet(String ipAddress, String sysauth, bool useHttps, {required String macAddress, BuildContext? context});
   http.Client createHttpClient();
   http.Client createHttpClientWithParams(bool useHttps, String host);
 }

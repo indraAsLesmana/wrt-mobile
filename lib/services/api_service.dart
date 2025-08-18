@@ -24,13 +24,29 @@ class RealApiService implements IApiService {
     return _createHttpClient(useHttps, host);
   }
 
-  http.Client _createHttpClient(bool useHttps, String host, {BuildContext? context}) {
+  http.Client _createHttpClient(
+    bool useHttps,
+    String host, {
+    BuildContext? context,
+  }) {
     return _httpClientManager.getClient(host, useHttps, context: context);
   }
 
   @override
-  Future<String> login(String ipAddress, String username, String password, bool useHttps, {BuildContext? context}) async {
-    final result = await _login(ipAddress, username, password, useHttps, context: context);
+  Future<String> login(
+    String ipAddress,
+    String username,
+    String password,
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
+    final result = await _login(
+      ipAddress,
+      username,
+      password,
+      useHttps,
+      context: context,
+    );
     if (result == null) {
       throw Exception('Login failed');
     }
@@ -41,20 +57,22 @@ class RealApiService implements IApiService {
     String ipAddress,
     String username,
     String password,
-    bool useHttps,
-    {BuildContext? context}
-  ) async {
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
     final client = _createHttpClient(useHttps, ipAddress, context: context);
     final uri = _buildUrl(ipAddress, useHttps, '/cgi-bin/luci/');
     final params =
         'luci_username=${Uri.encodeComponent(username)}&luci_password=${Uri.encodeComponent(password)}';
 
     try {
-      final response = await client.post(
-        uri,
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: params,
-      ).timeout(const Duration(seconds: 10));
+      final response = await client
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: params,
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 302) {
         // Parse Set-Cookie headers to find sysauth cookie
@@ -72,25 +90,37 @@ class RealApiService implements IApiService {
       return null;
     } catch (e, stack) {
       Logger.exception('Login failed', e, stack);
-      
+
       // Check if this is a certificate error and we have context to show dialog
-      if (useHttps && context != null && context.mounted && e.toString().contains('CERTIFICATE_VERIFY_FAILED')) {
+      if (useHttps &&
+          context != null &&
+          context.mounted &&
+          e.toString().contains('CERTIFICATE_VERIFY_FAILED')) {
         // Try to prompt for certificate acceptance
-        final accepted = await _httpClientManager.promptForCertificateAcceptance(
-          context: context,
-          host: ipAddress,
-          useHttps: useHttps,
-        );
-        
+        final accepted = await _httpClientManager
+            .promptForCertificateAcceptance(
+              context: context,
+              host: ipAddress,
+              useHttps: useHttps,
+            );
+
         if (accepted && context.mounted) {
           // Create a new client and retry the login
-          final retryClient = _createHttpClient(useHttps, ipAddress, context: context);
+          final retryClient = _createHttpClient(
+            useHttps,
+            ipAddress,
+            context: context,
+          );
           try {
-            final retryResponse = await retryClient.post(
-              uri,
-              headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-              body: params,
-            ).timeout(const Duration(seconds: 10));
+            final retryResponse = await retryClient
+                .post(
+                  uri,
+                  headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                  },
+                  body: params,
+                )
+                .timeout(const Duration(seconds: 10));
 
             if (retryResponse.statusCode == 302) {
               final setCookieHeaders = retryResponse.headers['set-cookie'];
@@ -109,13 +139,21 @@ class RealApiService implements IApiService {
           }
         }
       }
-      
+
       rethrow;
     }
   }
 
   @override
-  Future<dynamic> call(String ipAddress, String sysauth, bool useHttps, {required String object, required String method, Map<String, dynamic>? params, BuildContext? context}) async {
+  Future<dynamic> call(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String object,
+    required String method,
+    Map<String, dynamic>? params,
+    BuildContext? context,
+  }) async {
     return await callWithContext(
       ipAddress,
       sysauth,
@@ -129,13 +167,17 @@ class RealApiService implements IApiService {
 
   // Simplified call method for reviewer mode
   @override
-  Future<dynamic> callSimple(String object, String method, Map<String, dynamic> params) async {
+  Future<dynamic> callSimple(
+    String object,
+    String method,
+    Map<String, dynamic> params,
+  ) async {
     // Use default values for ipAddress, sysauth, and useHttps
     // This is primarily for mock/testing scenarios
     return await call(
-      'localhost',  // Default IP address
-      '',           // Default sysauth (empty for mock scenarios)
-      false,        // Default to HTTP
+      'localhost', // Default IP address
+      '', // Default sysauth (empty for mock scenarios)
+      false, // Default to HTTP
       object: object,
       method: method,
       params: params,
@@ -153,25 +195,39 @@ class RealApiService implements IApiService {
   }) async {
     final url = _buildUrl(ipAddress, useHttps, '/cgi-bin/luci/admin/ubus');
     final client = _createHttpClient(useHttps, ipAddress, context: context);
+    final dynamic retrievedConfig = params?['config'];
 
-    final rpcPayload = {
-      'jsonrpc': '2.0',
-      'id': 1,
-      'method': 'call',
-      'params': [
-        sysauth,
-        object,
-        method,
-        params ?? {},
-      ]
-    };
+    final List<Map<String, dynamic>> commandList = [
+      // This is the main command, always included.
+      {
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'call',
+        'params': [sysauth, object, method, params ?? {}],
+      },
+      // The commit command.
+      {
+        'jsonrpc': '2.0',
+        'id': 2,
+        'method': 'call',
+        'params': [
+          sysauth,
+          'uci',
+          'commit',
+          {'config': '$retrievedConfig'},
+        ],
+      },
+    ];
 
     try {
+      final dynamic payload = (retrievedConfig == "firewall")
+          ? commandList
+          : commandList[0];
       final response = await client
           .post(
             url,
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode(rpcPayload),
+            body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 10));
 
@@ -199,11 +255,26 @@ class RealApiService implements IApiService {
   }
 
   @override
-  Future<bool> reboot(String ipAddress, String sysauth, bool useHttps, {BuildContext? context}) async {
-    return await rebootWithContext(ipAddress, sysauth, useHttps, context: context);
+  Future<bool> reboot(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
+    return await rebootWithContext(
+      ipAddress,
+      sysauth,
+      useHttps,
+      context: context,
+    );
   }
 
-  Future<bool> rebootWithContext(String ipAddress, String sysauth, bool useHttps, {BuildContext? context}) async {
+  Future<bool> rebootWithContext(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    BuildContext? context,
+  }) async {
     try {
       final result = await callWithContext(
         ipAddress,
@@ -231,7 +302,9 @@ class RealApiService implements IApiService {
     // This method is mainly used by the mock service
     // For real implementation, individual interface queries via fetchAssociatedStationsWithContext should be used
     // The app_state.dart should call fetchAllAssociatedWirelessMacsWithContext instead
-    throw UnimplementedError('Use fetchAllAssociatedWirelessMacsWithContext for real implementation');
+    throw UnimplementedError(
+      'Use fetchAllAssociatedWirelessMacsWithContext for real implementation',
+    );
   }
 
   /// Fetches all associated wireless MAC addresses from all wireless interfaces for real API
@@ -253,12 +326,14 @@ class RealApiService implements IApiService {
         context: context,
       );
 
-      if (wirelessResult is List && wirelessResult.length > 1 && wirelessResult[0] == 0) {
+      if (wirelessResult is List &&
+          wirelessResult.length > 1 &&
+          wirelessResult[0] == 0) {
         final wirelessData = wirelessResult[1] as Map<String, dynamic>?;
         if (wirelessData == null) return {};
 
         final result = <String, Set<String>>{};
-        
+
         // For each wireless radio, get the associated stations
         for (final entry in wirelessData.entries) {
           final radioData = entry.value as Map<String, dynamic>?;
@@ -320,7 +395,9 @@ class RealApiService implements IApiService {
         if (data is Map && data['results'] is List) {
           final resultsList = data['results'] as List;
           return resultsList
-              .map((entry) => (entry as Map<String, dynamic>)['mac']?.toString())
+              .map(
+                (entry) => (entry as Map<String, dynamic>)['mac']?.toString(),
+              )
               .where((mac) => mac != null)
               .cast<String>()
               .toList();
@@ -334,7 +411,13 @@ class RealApiService implements IApiService {
   }
 
   @override
-  Future<Map<String, dynamic>?> fetchWireGuardPeers({required String ipAddress, required String sysauth, required bool useHttps, required String interface, BuildContext? context}) async {
+  Future<Map<String, dynamic>?> fetchWireGuardPeers({
+    required String ipAddress,
+    required String sysauth,
+    required bool useHttps,
+    required String interface,
+    BuildContext? context,
+  }) async {
     return await fetchWireGuardPeersWithContext(
       ipAddress: ipAddress,
       sysauth: sysauth,
@@ -364,7 +447,7 @@ class RealApiService implements IApiService {
         params: {},
         context: context,
       );
-      
+
       // Handle LuCI RPC format: [status, data]
       if (result is List && result.length > 1 && result[0] == 0) {
         final data = result[1] as Map<String, dynamic>?;
@@ -372,7 +455,7 @@ class RealApiService implements IApiService {
           return _parseWireGuardFromInstances(data, interface);
         }
       }
-      
+
       return null;
     } catch (e, stack) {
       Logger.exception('Failed to fetch WireGuard peers', e, stack);
@@ -380,15 +463,17 @@ class RealApiService implements IApiService {
     }
   }
 
-  Map<String, dynamic>? _parseWireGuardFromInstances(Map<String, dynamic> data, String targetInterface) {
+  Map<String, dynamic>? _parseWireGuardFromInstances(
+    Map<String, dynamic> data,
+    String targetInterface,
+  ) {
     final wireguardData = <String, dynamic>{};
-    
+
     data.forEach((key, value) {
       if (value is Map<String, dynamic>) {
-        
         // Look for peers in the interface data
         final peers = <String, dynamic>{};
-        
+
         // The structure might have peers in different formats
         if (value['peers'] is List) {
           final peersList = value['peers'] as List;
@@ -399,7 +484,11 @@ class RealApiService implements IApiService {
                 peers[publicKey] = {
                   'public_key': publicKey,
                   'endpoint': peer['endpoint'] ?? 'N/A',
-                  'last_handshake': int.tryParse(peer['latest_handshake']?.toString() ?? '0') ?? 0,
+                  'last_handshake':
+                      int.tryParse(
+                        peer['latest_handshake']?.toString() ?? '0',
+                      ) ??
+                      0,
                 };
               }
             }
@@ -411,21 +500,22 @@ class RealApiService implements IApiService {
               peers[peerKey] = {
                 'public_key': peerKey,
                 'endpoint': peerData['endpoint'] ?? 'N/A',
-                'last_handshake': int.tryParse(peerData['latest_handshake']?.toString() ?? '0') ?? 0,
+                'last_handshake':
+                    int.tryParse(
+                      peerData['latest_handshake']?.toString() ?? '0',
+                    ) ??
+                    0,
               };
             }
           });
         }
-        
+
         if (peers.isNotEmpty) {
-          wireguardData[key] = {
-            'interface': key,
-            'peers': peers,
-          };
+          wireguardData[key] = {'interface': key, 'peers': peers};
         }
       }
     });
-    
+
     if (targetInterface.isEmpty) {
       return wireguardData;
     } else {
@@ -434,24 +524,34 @@ class RealApiService implements IApiService {
   }
 
   @override
-  Future<dynamic> uciSet(String ipAddress, String sysauth, bool useHttps, {required String config, required String section, required Map<String, String> values, BuildContext? context}) async {
+  Future<dynamic> uciSet(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String config,
+    required String section,
+    required Map<String, String> values,
+    BuildContext? context,
+  }) async {
     return await callWithContext(
       ipAddress,
       sysauth,
       useHttps,
       object: 'uci',
       method: 'set',
-      params: {
-        'config': config,
-        'section': section,
-        'values': values,
-      },
+      params: {'config': config, 'section': section, 'values': values},
       context: context,
     );
   }
 
   @override
-  Future<dynamic> uciCommit(String ipAddress, String sysauth, bool useHttps, {required String config, BuildContext? context}) async {
+  Future<dynamic> uciCommit(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String config,
+    BuildContext? context,
+  }) async {
     return await callWithContext(
       ipAddress,
       sysauth,
@@ -464,7 +564,13 @@ class RealApiService implements IApiService {
   }
 
   @override
-  Future<dynamic> systemExec(String ipAddress, String sysauth, bool useHttps, {required String command, BuildContext? context}) async {
+  Future<dynamic> systemExec(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String command,
+    BuildContext? context,
+  }) async {
     return await callWithContext(
       ipAddress,
       sysauth,
@@ -474,5 +580,70 @@ class RealApiService implements IApiService {
       params: {'command': command},
       context: context,
     );
+  }
+
+  @override
+  Future<bool> blockInternet(
+    String ipAddress,
+    String sysauth,
+    bool useHttps, {
+    required String macAddress,
+    BuildContext? context,
+  }) async {
+    const ruleName = 'Reject-WAN-Luciapp';
+    const firewallConfig = 'firewall';
+
+    final rulesValues = {
+      'name': ruleName,
+      'src': 'lan',
+      'dest': 'wan',
+      'proto': 'all',
+      'src_mac': macAddress, // Initial MAC
+      'target': 'REJECT',
+      'type': 'rule', // Explicitly set type for new section
+    };
+
+    final addResult = await callWithContext(
+      ipAddress,
+      sysauth,
+      useHttps,
+      object: 'uci',
+      method: 'add',
+      params: {
+        'config': firewallConfig,
+        'type': 'rule', // Type of section to add
+        'values': rulesValues,
+      },
+      context: context,
+    );
+
+    // 1. First, check if the response is a valid, non-empty list.
+    if (addResult is! List || addResult.isEmpty) {
+      Logger.error(
+        'Invalid response format: Expected a non-empty list, but got $addResult',
+      );
+      return false;
+    }
+
+    // 2. Then, loop through each result in the batch.
+    for (final response in addResult) {
+      // 3. Check if any command in the batch returned an error.
+      if (response is! Map || response['error'] != null) {
+        Logger.error('A command in the batch failed. Response: $response');
+        return false; // Fail immediately if any part of the batch fails.
+      }
+
+      // 4. (Optional but recommended) A stricter check for the success code.
+      final result = response['result'];
+      if (result is! List || result.isEmpty || result[0] != 0) {
+        Logger.error(
+          'A command in the batch had an invalid result format or non-zero status. Response: $response',
+        );
+        return false;
+      }
+    }
+
+    Logger.info('Successfully configured firewall rule for $macAddress');
+    return true;
   }
 }

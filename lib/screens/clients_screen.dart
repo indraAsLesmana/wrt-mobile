@@ -268,7 +268,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
   String normalizeMac(String mac) => mac.toUpperCase().replaceAll('-', ':');
 }
 
-class _UnifiedClientCard extends StatefulWidget {
+class _UnifiedClientCard extends ConsumerStatefulWidget {
   final Client client;
   final bool isExpanded;
   final VoidCallback onTap;
@@ -280,11 +280,11 @@ class _UnifiedClientCard extends StatefulWidget {
   });
 
   @override
-  State<_UnifiedClientCard> createState() => _UnifiedClientCardState();
+  ConsumerState<_UnifiedClientCard> createState() => _UnifiedClientCardState();
 }
 
-class _UnifiedClientCardState extends State<_UnifiedClientCard>
-    with SingleTickerProviderStateMixin {
+class _UnifiedClientCardState extends ConsumerState<_UnifiedClientCard>
+    with SingleTickerProviderStateMixin { // Add ConsumerStateMixin for ref access
   late AnimationController _controller;
 
   @override
@@ -672,7 +672,7 @@ class _UnifiedClientCardState extends State<_UnifiedClientCard>
     );
   }
 
-  void _blockInternetAccess(BuildContext context, String macaddress) {
+  void _blockInternetAccess(BuildContext context, String macaddress) { // Removed ref as it's not used here directly
     showDialog(
       context: context,
       builder: (BuildContext dialogContext) {
@@ -690,14 +690,29 @@ class _UnifiedClientCardState extends State<_UnifiedClientCard>
             ),
             TextButton(
               child: const Text('Block'),
-              onPressed: () {
-                // Implement the logic to block internet access here
-                // For example, you might call a method on your appStateProvider
-                // ref.read(appStateProvider).blockDevice(macaddress);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Blocking internet for $macaddress')),
-                );
-                Navigator.of(dialogContext).pop();
+              onPressed: () { // Access ref through Consumer
+                // Use the appState instance passed to _blockInternetAccess
+                final appState = ref.read(appStateProvider);
+                appState.blockInternet(
+                  macAddress: macaddress,
+                  context: context, // Pass the original context for ScaffoldMessenger or further operations
+                ).then((success) {
+                  Navigator.of(dialogContext).pop(); // Close the dialog first
+                  if (success) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Internet access for $macaddress blocked successfully.')),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Failed to block internet access for $macaddress.')),
+                    );
+                  }
+                }).catchError((error) {
+                  Navigator.of(dialogContext).pop(); // Close the dialog on error too
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Error blocking internet: $error')),
+                  );
+                });
               },
             ),
           ],

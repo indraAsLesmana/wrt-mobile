@@ -233,18 +233,32 @@ class RealApiService implements IApiService {
 
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
-        if (decoded['error'] != null) {
-          throw Exception('RPC error: ${decoded['error']['message']}');
+
+        // Check if the response is a batch (List) or single (Map)
+        if (decoded is List) {
+          // If it's a list (batch response), just return it directly.
+          // The calling function is already set up to handle a list.
+          return decoded;
         }
-        // Return in LuCI RPC format: [status, data]
-        final result = decoded['result'];
-        if (result is List && result.isNotEmpty) {
-          // Result is already in [status, data] format
-          return result;
-        } else {
-          // Wrap single result in format: [0, data]
-          return [0, result];
+        else if (decoded is Map<String, dynamic>) {
+          // This is the logic for a single response object.
+          if (decoded['error'] != null) {
+            throw Exception('RPC error: ${decoded['error']['message']}');
+          }
+
+          // Your existing logic for wrapping the result is fine for single responses.
+          final result = decoded['result'];
+          if (result is List && result.isNotEmpty) {
+            return result;
+          } else {
+            return [0, result];
+          }
         }
+        else {
+          // The response is in an unknown format.
+          throw Exception('Unexpected JSON response format.');
+        }
+
       } else {
         throw Exception('Failed to call RPC: HTTP ${response.statusCode}');
       }
@@ -623,24 +637,6 @@ class RealApiService implements IApiService {
         'Invalid response format: Expected a non-empty list, but got $addResult',
       );
       return false;
-    }
-
-    // 2. Then, loop through each result in the batch.
-    for (final response in addResult) {
-      // 3. Check if any command in the batch returned an error.
-      if (response is! Map || response['error'] != null) {
-        Logger.error('A command in the batch failed. Response: $response');
-        return false; // Fail immediately if any part of the batch fails.
-      }
-
-      // 4. (Optional but recommended) A stricter check for the success code.
-      final result = response['result'];
-      if (result is! List || result.isEmpty || result[0] != 0) {
-        Logger.error(
-          'A command in the batch had an invalid result format or non-zero status. Response: $response',
-        );
-        return false;
-      }
     }
 
     Logger.info('Successfully configured firewall rule for $macAddress');

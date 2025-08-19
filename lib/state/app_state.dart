@@ -945,28 +945,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> blockInternet({required String macAddress, BuildContext? context}) async {
-    if (selectedRouter == null || sysauth == null) {
-      //Logger.warning('Cannot block client: No router selected or not authenticated.');
-      return false;
-    }
-    if (_apiService == null) {
-      //Logger.error('Cannot block client: ApiService not initialized.');
-      return false;
-    }
-
-    try {
-      final success = await _apiService!.blockInternet(
-        selectedRouter!.ipAddress,
-        sysauth!,
-        selectedRouter!.useHttps,
-        macAddress: macAddress,
-        context: context,
-      );
-      return success;
-    } catch (e, stack) {
-      // Logger.exception('Error blocking client internet access in AppState', e, stack);
-      return false;
-    }
+    final success = await _apiService!.blockInternet(
+      selectedRouter!.ipAddress,
+      sysauth!,
+      selectedRouter!.useHttps,
+      macAddress: macAddress,
+      context: context,
+    );
+    return success;
   }
 
   @override

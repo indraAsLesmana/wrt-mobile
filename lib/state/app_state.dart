@@ -280,6 +280,7 @@ class AppState extends ChangeNotifier {
           _apiService!.callSimple('wireless', 'devices', {}),
           _apiService!.callSimple('luci-rpc', 'getDHCPLeases', {}),
           _apiService!.callSimple('uci', 'get', {'config': 'wireless'}),
+          _apiService!.callSimple('uci', 'get', {'config': 'firewall'}),
         ]);
         
         final interfaceDump = results[3][1] as Map<String, dynamic>;
